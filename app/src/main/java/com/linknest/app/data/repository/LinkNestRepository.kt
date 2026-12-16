@@ -30,7 +30,9 @@ data class BookmarkDraft(
     val title: String,
     val description: String,
     val userNote: String,
-    val tags: String
+    val tags: String,
+    /** What the page itself reported, so a title the app filled in is not mistaken for one the user wrote. */
+    val fetched: PageMetadata? = null
 )
 
 data class NoteDraft(
@@ -138,7 +140,8 @@ class LinkNestRepository(
                 titleUserEdited = previous?.titleUserEdited ?: draft.title.trim().isNotBlank(),
                 descriptionUserEdited = previous?.descriptionUserEdited ?: draft.description.trim().isNotBlank(),
                 canonicalUrl = previous?.canonicalUrl?.takeUnless { urlChanged },
-                faviconUrl = previous?.faviconUrl?.takeUnless { urlChanged }
+                faviconUrl = previous?.faviconUrl?.takeUnless { urlChanged },
+                imageUrl = previous?.imageUrl?.takeUnless { urlChanged }
             )
 
             val title = draft.title.trim().ifBlank { normalized.domain }
@@ -146,7 +149,7 @@ class LinkNestRepository(
             val updatedEntity = entity.copy(
                 title = title,
                 description = description,
-                titleUserEdited = previous?.titleUserEdited == true || (previous == null && draft.title.trim().isNotBlank()) || (previous != null && title != previous.title),
+                titleUserEdited = previous?.titleUserEdited == true || (previous == null && draft.title.trim().isNotBlank() && title != draft.fetched?.title) || (previous != null && title != previous.title),
                 descriptionUserEdited = previous?.descriptionUserEdited == true || (previous == null && draft.description.trim().isNotBlank()) || (previous != null && description != previous.description)
             )
 
@@ -185,14 +188,17 @@ class LinkNestRepository(
             val description = if (!current.descriptionUserEdited && !metadata.description.isNullOrBlank()) metadata.description else current.description
             val canonicalUrl = metadata.canonicalUrl?.takeIf { it.isNotBlank() } ?: current.canonicalUrl
             val faviconUrl = metadata.faviconUrl?.takeIf { it.isNotBlank() } ?: current.faviconUrl
+            val imageUrl = metadata.imageUrl?.takeIf { it.isNotBlank() } ?: current.imageUrl
             if (title == current.title && description == current.description &&
-                canonicalUrl == current.canonicalUrl && faviconUrl == current.faviconUrl
+                canonicalUrl == current.canonicalUrl && faviconUrl == current.faviconUrl &&
+                imageUrl == current.imageUrl
             ) return@withTransaction true
             val updated = current.copy(
                 title = title,
                 description = description,
                 canonicalUrl = canonicalUrl,
                 faviconUrl = faviconUrl,
+                imageUrl = imageUrl,
                 updatedAt = System.currentTimeMillis()
             )
             bookmarkDao.update(updated) > 0
@@ -317,7 +323,8 @@ class LinkNestRepository(
         isFavorite = isFavorite,
         tags = tags,
         canonicalUrl = canonicalUrl,
-        faviconUrl = faviconUrl
+        faviconUrl = faviconUrl,
+        imageUrl = imageUrl
     )
 
     private fun NoteEntity.toDomain(tags: List<String>) = Note(

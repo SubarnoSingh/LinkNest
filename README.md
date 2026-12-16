@@ -11,7 +11,7 @@ LinkNest is an offline-first Android application that helps you save useful web 
 - **Personal notes** — Create notes and connect them to relevant bookmarks.
 - **Knowledge graph** — Explore explicit connections and relationships formed by shared tags.
 - **Quick capture** — Save links and shared text using Android's share functionality.
-- **Metadata enrichment** — Retrieve webpage titles, descriptions, canonical URLs, and favicon metadata when available.
+- **Link previews** — Paste a link to fetch its title, description, and preview image before you save it.
 - **Backup and restore** — Export your library to JSON and restore it using Android's document picker.
 - **Offline-first storage** — Keep your library locally available without requiring an account or cloud service.
 
@@ -65,7 +65,7 @@ The debug APK is normally generated at:
 
 ## Data and Privacy
 
-LinkNest is designed around local-first storage. Your bookmarks, notes, tags, and graph relationships are stored on your device. Webpage metadata enrichment requires network access, and opening saved links may connect to external websites.
+LinkNest is designed around local-first storage. Your bookmarks, notes, tags, and graph relationships are stored on your device. Pasting or saving a link contacts that website to fetch its title and preview image, and opening saved links may connect to external websites.
 
 Use the built-in backup feature to export your library before moving to another device or performing a restore.
 

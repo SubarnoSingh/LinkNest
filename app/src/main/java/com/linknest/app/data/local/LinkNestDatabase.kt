@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NoteTagCrossRef::class,
         GraphEdgeEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(RoomConverters::class)
@@ -35,6 +35,12 @@ abstract class LinkNestDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE bookmarks ADD COLUMN descriptionUserEdited INTEGER NOT NULL DEFAULT 1")
                 database.execSQL("ALTER TABLE bookmarks ADD COLUMN canonicalUrl TEXT")
                 database.execSQL("ALTER TABLE bookmarks ADD COLUMN faviconUrl TEXT")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE bookmarks ADD COLUMN imageUrl TEXT")
             }
         }
     }

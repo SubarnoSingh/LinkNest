@@ -24,7 +24,8 @@ data class BookmarkEntity(
     val titleUserEdited: Boolean = false,
     val descriptionUserEdited: Boolean = false,
     val canonicalUrl: String? = null,
-    val faviconUrl: String? = null
+    val faviconUrl: String? = null,
+    val imageUrl: String? = null
 )
 
 @Entity(

@@ -190,6 +190,7 @@ fun LinkNestApp(viewModel: MainViewModel) {
             sharedUrl = shared?.url,
             sharedTitle = shared?.suggestedTitle,
             sharedNote = shared?.note,
+            onFetchPreview = viewModel::previewLink,
             onDismiss = {
                 showBookmarkEditor = false
                 editingBookmarkId = null

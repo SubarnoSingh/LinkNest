@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,20 +48,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.linknest.app.data.metadata.PageMetadata
 import com.linknest.app.data.repository.BookmarkDraft
 import com.linknest.app.data.repository.NoteDraft
 import com.linknest.app.domain.Bookmark
 import com.linknest.app.domain.Note
+import com.linknest.app.domain.UrlUtils
 import com.linknest.app.domain.tagsAsText
 import com.linknest.app.presentation.MainUiState
 import com.linknest.app.presentation.MetadataFetchState
 import com.linknest.app.presentation.MetadataUiState
+import com.linknest.app.ui.components.LinkPreviewBanner
+import com.linknest.app.ui.components.LinkPreviewCard
 import com.linknest.app.ui.components.ResourceTypeIcon
 import com.linknest.app.ui.components.TagPills
 import com.linknest.app.ui.theme.Border
 import com.linknest.app.ui.theme.Purple
 import com.linknest.app.ui.theme.SurfaceElevated
 import com.linknest.app.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 
 @Composable
 fun BookmarkEditorDialog(
@@ -68,16 +74,31 @@ fun BookmarkEditorDialog(
     sharedUrl: String?,
     sharedTitle: String?,
     sharedNote: String?,
+    onFetchPreview: suspend (String) -> Result<PageMetadata>,
     onDismiss: () -> Unit,
     onSave: (BookmarkDraft, (String?) -> Unit) -> Unit
 ) {
     var url by rememberSaveable(initial?.id, sharedUrl) { mutableStateOf(initial?.originalUrl ?: sharedUrl.orEmpty()) }
     var title by rememberSaveable(initial?.id, sharedTitle) { mutableStateOf(initial?.title ?: sharedTitle.orEmpty()) }
+    var titleTouched by rememberSaveable(initial?.id, sharedTitle) { mutableStateOf(initial != null) }
     var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
     var note by rememberSaveable(initial?.id, sharedNote) { mutableStateOf(initial?.userNote ?: sharedNote.orEmpty()) }
     var tags by rememberSaveable(initial?.id) { mutableStateOf(initial?.tags?.let(::tagsAsText).orEmpty()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by rememberSaveable { mutableStateOf(false) }
+    // Keyed on the URL, so a result can never be shown or saved against a different link.
+    var fetched by remember(url) { mutableStateOf<PageMetadata?>(null) }
+    var fetchState by remember(url) { mutableStateOf(MetadataFetchState.IDLE) }
+
+    LaunchedEffect(url) {
+        if (url == initial?.originalUrl || '.' !in UrlUtils.domainOf(url)) return@LaunchedEffect
+        delay(500) // Wait for typing to settle.
+        fetchState = MetadataFetchState.LOADING
+        val metadata = onFetchPreview(url).getOrNull()?.takeIf { it.title != null || it.imageUrl != null }
+        fetched = metadata
+        fetchState = if (metadata == null) MetadataFetchState.FAILED else MetadataFetchState.SUCCESS
+        if (!titleTouched) metadata?.title?.let { title = it }
+    }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -91,8 +112,17 @@ fun BookmarkEditorDialog(
             ) {
                 Text(if (initial == null) "Save a link" else "Edit link", style = MaterialTheme.typography.headlineSmall)
                 Text("Everything stays on this device. Add context now, refine it later.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(url, { url = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("URL") }, singleLine = true, isError = error != null, enabled = !saving)
-                OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true, enabled = !saving)
+                OutlinedTextField(
+                    url,
+                    {
+                        if (it != url && !titleTouched) title = "" // That title belonged to the previous link.
+                        url = it
+                        error = null
+                    },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("URL") }, singleLine = true, isError = error != null, enabled = !saving
+                )
+                LinkPreviewCard(UrlUtils.domainOf(url), fetchState, fetched)
+                OutlinedTextField(title, { title = it; titleTouched = true }, modifier = Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true, enabled = !saving)
                 OutlinedTextField(description, { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Description (optional)") }, minLines = 2, maxLines = 4, enabled = !saving)
                 OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Personal note (optional)") }, minLines = 3, maxLines = 6, enabled = !saving)
                 OutlinedTextField(tags, { tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags") }, placeholder = { Text("design, kotlin, read-later") }, singleLine = true, enabled = !saving)
@@ -104,7 +134,7 @@ fun BookmarkEditorDialog(
                         onClick = {
                             if (!saving) {
                                 saving = true
-                                onSave(BookmarkDraft(initial?.id, url, title, description, note, tags)) { message ->
+                                onSave(BookmarkDraft(initial?.id, url, title, description, note, tags, fetched)) { message ->
                                     saving = false
                                     error = message
                                 }
@@ -181,6 +211,7 @@ fun BookmarkDetailDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(18.dp).heightIn(max = 720.dp), shape = MaterialTheme.shapes.large, color = SurfaceElevated) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                LinkPreviewBanner(bookmark.imageUrl)
                 Row(verticalAlignment = Alignment.Top) {
                     ResourceTypeIcon(bookmark.resourceType)
                     Spacer(Modifier.width(12.dp))
@@ -200,7 +231,10 @@ fun BookmarkDetailDialog(
                         Text("Page details unavailable", color = TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         TextButton(onClick = onRetryMetadata) { Text("Retry") }
                     }
-                    else -> Unit
+                    MetadataFetchState.IDLE -> if (bookmark.imageUrl == null) {
+                        TextButton(onClick = onRetryMetadata) { Text("Fetch preview") }
+                    }
+                    MetadataFetchState.SUCCESS -> Unit
                 }
                 HorizontalDivider(color = Border)
                 Text(bookmark.originalUrl, color = Purple, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

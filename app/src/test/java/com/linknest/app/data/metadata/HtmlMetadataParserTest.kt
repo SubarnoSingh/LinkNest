@@ -1,7 +1,6 @@
 package com.linknest.app.data.metadata
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import java.net.URI
 
@@ -15,6 +14,7 @@ class HtmlMetadataParserTest {
               <meta name="twitter:title" content="Twitter title">
               <meta property="og:title" content="OG &amp; title">
               <meta property="og:description" content="OG &#x27;description&#x27;">
+              <meta property="og:image" content="/cover.jpg?a=1&amp;b=2">
               <link rel="canonical" href="/canonical">
               <link rel="icon" href="/favicon.ico">
             </head></html>
@@ -26,6 +26,7 @@ class HtmlMetadataParserTest {
         assertEquals("OG 'description'", metadata.description)
         assertEquals("https://example.com/canonical", metadata.canonicalUrl)
         assertEquals("https://example.com/favicon.ico", metadata.faviconUrl)
+        assertEquals("https://example.com/cover.jpg?a=1&b=2", metadata.imageUrl)
     }
 
     @Test
@@ -45,7 +46,7 @@ class HtmlMetadataParserTest {
     }
 
     @Test
-    fun limitsLongValuesAndUsesHostWhenTitleMetadataIsMissing() {
+    fun limitsLongValuesAndLeavesMissingMetadataEmpty() {
         val longTitle = "x".repeat(300)
         val longDescription = "y".repeat(700)
         val html = "<meta property='og:title' content='$longTitle'><meta name='description' content='$longDescription'>"
@@ -54,7 +55,7 @@ class HtmlMetadataParserTest {
 
         assertEquals("x".repeat(200), metadata.title)
         assertEquals("y".repeat(500), metadata.description)
-        assertNull(HtmlMetadataParser.parse("<html><head></head></html>", URI("https://example.com")).canonicalUrl)
+        assertEquals(PageMetadata(), HtmlMetadataParser.parse("<html><head></head></html>", URI("https://example.com")))
     }
 
     @Test

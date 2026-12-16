@@ -35,6 +35,14 @@ class BackupCodecTest {
     }
 
     @Test
+    fun acceptsBackupsMadeBeforePreviewImagesExisted() {
+        val older = JSONObject(LinkNestBackupCodec.encode(populatedSnapshot()))
+        older.getJSONArray("bookmarks").getJSONObject(0).remove("imageUrl")
+
+        assertEquals(null, LinkNestBackupCodec.parse(older.toString().toByteArray()).snapshot.bookmarks.single().imageUrl)
+    }
+
+    @Test
     fun rejectsMalformedMissingFutureAndUnknownFields() {
         assertRejects("{")
 
@@ -109,7 +117,8 @@ class BackupCodecTest {
                 titleUserEdited = false,
                 descriptionUserEdited = true,
                 canonicalUrl = "https://example.com/canonical",
-                faviconUrl = "https://example.com/favicon.ico"
+                faviconUrl = "https://example.com/favicon.ico",
+                imageUrl = "https://example.com/cover.jpg"
             )
         ),
         notes = listOf(

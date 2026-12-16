@@ -8,6 +8,7 @@ import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
+import java.net.URLEncoder
 
 class PageMetadataFetcherTest {
     @Test
@@ -27,6 +28,53 @@ class PageMetadataFetcherTest {
         assertTrue(result.isSuccess)
         assertEquals("Page title", result.getOrThrow().title)
         assertEquals(listOf("https://example.com/start", "https://example.com/page"), transport.requests)
+    }
+
+    @Test
+    fun usesOEmbedAndFallsBackToThePageWhenItHasNoAnswer() = runBlocking {
+        val video = "https://www.youtube.com/watch?v=abc"
+        val channel = "https://www.youtube.com/@channel"
+        val transport = FakeTransport(
+            mapOf(
+                oEmbed("youtube", video) to json("""{"title":"A video","author_name":"Someone","thumbnail_url":"https://i.ytimg.com/a.jpg"}"""),
+                channel to html("<meta property='og:title' content='A channel'>")
+            )
+        )
+
+        assertEquals(
+            PageMetadata(title = "A video", description = "Someone", imageUrl = "https://i.ytimg.com/a.jpg"),
+            fetcher(transport).fetch(video).getOrThrow()
+        )
+        assertEquals("A channel", fetcher(transport).fetch(channel).getOrThrow().title)
+    }
+
+    @Test
+    fun resolvesShareLinksBeforeGivingUpOnOEmbed() = runBlocking {
+        val share = "https://www.reddit.com/r/kotlin/s/xyz"
+        val post = "https://www.reddit.com/r/kotlin/comments/1/a_post/"
+        val transport = FakeTransport(
+            mapOf(
+                share to MetadataHttpResponse(301, mapOf("Location" to post)),
+                post to MetadataHttpResponse(403, emptyMap()),
+                oEmbed("reddit", post) to json("""{"title":"A post","author_name":null}""")
+            )
+        )
+
+        assertEquals(PageMetadata(title = "A post"), fetcher(transport).fetch(share).getOrThrow())
+    }
+
+    @Test
+    fun upgradesHttpLinksAndPreviewsDirectImageLinks() = runBlocking {
+        val transport = FakeTransport(
+            mapOf("https://example.com/cat.png" to MetadataHttpResponse(200, mapOf("Content-Type" to "image/png"), ByteArray(4)))
+        )
+
+        assertEquals(
+            PageMetadata(imageUrl = "https://example.com/cat.png"),
+            fetcher(transport).fetch("http://example.com/cat.png").getOrThrow()
+        )
+        assertEquals(4, fetcher(transport).fetchImage("https://example.com/cat.png").getOrThrow().size)
+        assertFalse(fetcher(transport).fetchImage("https://example.com/missing.png").isSuccess)
     }
 
     @Test
@@ -84,6 +132,13 @@ class PageMetadataFetcherTest {
         assertFalse(policy.validate(URI("https://mixed")).isSuccess)
         assertTrue(policy.validate(URI("https://public.example")).isSuccess)
     }
+
+    private fun html(body: String) = MetadataHttpResponse(200, mapOf("Content-Type" to "text/html"), body.toByteArray())
+
+    private fun json(body: String) = MetadataHttpResponse(200, mapOf("Content-Type" to "application/json"), body.toByteArray())
+
+    private fun oEmbed(site: String, url: String) =
+        "https://www.$site.com/oembed?${if (site == "youtube") "format=json&" else ""}url=${URLEncoder.encode(url, "UTF-8")}"
 
     private class FakeTransport(
         private val responses: Map<String, MetadataHttpResponse>,

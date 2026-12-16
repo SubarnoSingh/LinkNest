@@ -5,7 +5,7 @@ import java.net.URI
 import java.util.Locale
 
 object HtmlMetadataParser {
-    private const val MAX_TITLE_LENGTH = 200
+    const val MAX_TITLE_LENGTH = 200
     private const val MAX_DESCRIPTION_LENGTH = 500
     private const val MAX_URL_LENGTH = 2_048
 
@@ -16,7 +16,7 @@ object HtmlMetadataParser {
 
     fun parse(html: String, documentUrl: URI): PageMetadata {
         val meta = mutableMapOf<String, String>()
-        metaTagRegex.findAll(html.take(512 * 1024)).forEach { match ->
+        metaTagRegex.findAll(html).forEach { match ->
             val attributes = attributes(match.value)
             val key = (attributes["property"] ?: attributes["name"])
                 ?.let(::decodeHtml)
@@ -35,8 +35,7 @@ object HtmlMetadataParser {
         val title = firstNonBlank(
             meta["og:title"],
             meta["twitter:title"],
-            documentTitle,
-            documentUrl.host?.trim('[', ']')
+            documentTitle
         )?.take(MAX_TITLE_LENGTH)
 
         val description = firstNonBlank(
@@ -45,9 +44,17 @@ object HtmlMetadataParser {
             meta["description"]
         )?.take(MAX_DESCRIPTION_LENGTH)
 
+        val imageUrl = firstNonBlank(
+            meta["og:image"],
+            meta["og:image:secure_url"],
+            meta["og:image:url"],
+            meta["twitter:image"],
+            meta["twitter:image:src"]
+        )?.let { resolvePublicWebUrl(documentUrl, it) }
+
         var canonicalUrl: String? = null
         var faviconUrl: String? = null
-        linkTagRegex.findAll(html.take(512 * 1024)).forEach { match ->
+        linkTagRegex.findAll(html).forEach { match ->
             val attributes = attributes(match.value)
             val rel = attributes["rel"]?.let(::decodeHtml)?.lowercase(Locale.US).orEmpty()
             val relTokens = rel.split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -73,7 +80,8 @@ object HtmlMetadataParser {
             title = title,
             description = description,
             canonicalUrl = canonicalUrl,
-            faviconUrl = faviconUrl
+            faviconUrl = faviconUrl,
+            imageUrl = imageUrl
         )
     }
 
@@ -85,7 +93,7 @@ object HtmlMetadataParser {
         }
     }
 
-    private fun resolvePublicWebUrl(base: URI, value: String): String? {
+    fun resolvePublicWebUrl(base: URI, value: String): String? {
         if (value.length > MAX_URL_LENGTH) return null
         val resolved = runCatching { base.resolve(value) }.getOrNull() ?: return null
         return UrlUtils.normalize(resolved.toString())?.canonical
@@ -104,7 +112,14 @@ object HtmlMetadataParser {
             "gt" to ">",
             "quot" to "\"",
             "apos" to "'",
-            "nbsp" to " "
+            "nbsp" to " ",
+            "ndash" to "–",
+            "mdash" to "—",
+            "hellip" to "…",
+            "lsquo" to "‘",
+            "rsquo" to "’",
+            "ldquo" to "“",
+            "rdquo" to "”"
         )
         return Regex("&(#x[0-9a-fA-F]+|#\\d+|[a-zA-Z][a-zA-Z0-9]+);?").replace(value) { match ->
             val token = match.groupValues[1]

@@ -188,6 +188,22 @@ class LinkNestRepositoryTest {
     }
 
     @Test
+    fun autofilledTitleIsNotTreatedAsAUserEdit() = runBlocking {
+        val fetched = PageMetadata(title = "Page title", imageUrl = "https://example.com/cover.jpg")
+        val saved = repository.saveBookmark(
+            BookmarkDraft(url = "https://example.com/auto", title = "Page title", description = "", userNote = "", tags = "", fetched = fetched)
+        ) as SaveBookmarkResult.Saved
+        assertTrue(repository.applyPageMetadata(saved.bookmark.id, saved.bookmark.updatedAt, fetched))
+        val before = repository.content.first().bookmarks.single()
+        assertEquals("https://example.com/cover.jpg", before.imageUrl)
+
+        assertTrue(repository.applyPageMetadata(before.id, before.updatedAt, PageMetadata(title = "Renamed page")))
+        val updated = repository.content.first().bookmarks.single()
+        assertEquals("Renamed page", updated.title)
+        assertEquals("https://example.com/cover.jpg", updated.imageUrl)
+    }
+
+    @Test
     fun staleMetadataCannotOverwriteAUserEdit() = runBlocking {
         val saved = repository.saveBookmark(
             BookmarkDraft(url = "https://example.com/race", title = "", description = "", userNote = "", tags = "")

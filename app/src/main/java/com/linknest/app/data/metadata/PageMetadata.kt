@@ -4,7 +4,8 @@ data class PageMetadata(
     val title: String? = null,
     val description: String? = null,
     val canonicalUrl: String? = null,
-    val faviconUrl: String? = null
+    val faviconUrl: String? = null,
+    val imageUrl: String? = null
 )
 
 data class MetadataHttpResponse(
@@ -24,6 +25,7 @@ interface MetadataHttpTransport {
 
 interface PageMetadataFetcher {
     suspend fun fetch(url: String): Result<PageMetadata>
+    suspend fun fetchImage(url: String): Result<ByteArray>
 }
 
 class MetadataFetchException(message: String) : Exception(message)

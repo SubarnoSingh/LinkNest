@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.linknest.app.data.backup.BackupSummary
 import com.linknest.app.data.backup.LinkNestBackupService
 import com.linknest.app.data.metadata.DefaultPageMetadataFetcher
+import com.linknest.app.data.metadata.PageMetadata
 import com.linknest.app.data.metadata.PageMetadataFetcher
 import com.linknest.app.data.repository.BookmarkDraft
 import com.linknest.app.data.repository.ContentSnapshot
@@ -194,16 +195,18 @@ class MainViewModel(
     fun metadataState(bookmarkId: Long): MetadataUiState = metadataStates.value[bookmarkId] ?: MetadataUiState()
 
     fun retryMetadata(bookmarkId: Long) {
-        uiState.value.content.bookmarks.firstOrNull { it.id == bookmarkId }?.let(::requestMetadata)
+        uiState.value.content.bookmarks.firstOrNull { it.id == bookmarkId }?.let { requestMetadata(it) }
     }
 
-    private fun requestMetadata(bookmark: Bookmark) {
+    suspend fun previewLink(url: String): Result<PageMetadata> = metadataFetcher.fetch(url)
+
+    private fun requestMetadata(bookmark: Bookmark, alreadyFetched: PageMetadata? = null) {
         val key = bookmark.url
         if (metadataJobs[key]?.isActive == true) return
         metadataStates.update { it + (bookmark.id to MetadataUiState(MetadataFetchState.LOADING)) }
         val job = viewModelScope.launch {
             val result = try {
-                metadataFetcher.fetch(bookmark.url)
+                alreadyFetched?.let { Result.success(it) } ?: metadataFetcher.fetch(bookmark.url)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
@@ -254,7 +257,7 @@ class MainViewModel(
             onResult(result)
             when (result) {
                 is SaveBookmarkResult.Saved -> {
-                    requestMetadata(result.bookmark)
+                    requestMetadata(result.bookmark, draft.fetched)
                     _messages.emit("Saved to your library")
                 }
                 is SaveBookmarkResult.Duplicate -> _messages.emit("That link is already in your library")

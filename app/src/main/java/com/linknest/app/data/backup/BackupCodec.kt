@@ -119,6 +119,7 @@ object LinkNestBackupCodec {
         .put("descriptionUserEdited", bookmark.descriptionUserEdited)
         .put("canonicalUrl", bookmark.canonicalUrl ?: JSONObject.NULL)
         .put("faviconUrl", bookmark.faviconUrl ?: JSONObject.NULL)
+        .put("imageUrl", bookmark.imageUrl ?: JSONObject.NULL)
 
     private fun noteObject(note: NoteEntity): JSONObject = JSONObject()
         .put("id", note.id)
@@ -261,7 +262,7 @@ object LinkNestBackupCodec {
                 setOf(
                     "id", "url", "originalUrl", "title", "description", "userNote", "domain",
                     "resourceType", "createdAt", "updatedAt", "isFavorite", "titleUserEdited",
-                    "descriptionUserEdited", "canonicalUrl", "faviconUrl"
+                    "descriptionUserEdited", "canonicalUrl", "faviconUrl", "imageUrl"
                 ),
                 context
             )
@@ -287,6 +288,8 @@ object LinkNestBackupCodec {
             val updatedAt = requiredNonNegativeLong(value, "updatedAt", context)
             val canonicalUrl = requiredNullableUrl(value, "canonicalUrl", context)
             val faviconUrl = requiredNullableUrl(value, "faviconUrl", context)
+            // Backups made before link previews existed do not have this field.
+            val imageUrl = if (value.has("imageUrl")) requiredNullableUrl(value, "imageUrl", context) else null
             add(
                 BookmarkEntity(
                     id = id,
@@ -303,7 +306,8 @@ object LinkNestBackupCodec {
                     titleUserEdited = requiredBoolean(value, "titleUserEdited", context),
                     descriptionUserEdited = requiredBoolean(value, "descriptionUserEdited", context),
                     canonicalUrl = canonicalUrl,
-                    faviconUrl = faviconUrl
+                    faviconUrl = faviconUrl,
+                    imageUrl = imageUrl
                 )
             )
         }

@@ -56,7 +56,7 @@ class LinkNestMigrationTest {
         legacy.close()
 
         val migrated = Room.databaseBuilder(context, LinkNestDatabase::class.java, databaseName)
-            .addMigrations(LinkNestDatabase.MIGRATION_1_2)
+            .addMigrations(LinkNestDatabase.MIGRATION_1_2, LinkNestDatabase.MIGRATION_2_3)
             .build()
         val repository = LinkNestRepository(migrated)
         val bookmark = repository.content.first().bookmarks.single()
@@ -88,6 +88,7 @@ class LinkNestMigrationTest {
         assertTrue("descriptionUserEdited" in columns)
         assertTrue("canonicalUrl" in columns)
         assertTrue("faviconUrl" in columns)
+        assertTrue("imageUrl" in columns)
         migrated.openHelper.writableDatabase.query("SELECT titleUserEdited, descriptionUserEdited FROM bookmarks").use { cursor ->
             assertTrue(cursor.moveToFirst())
             assertEquals(1, cursor.getInt(0))

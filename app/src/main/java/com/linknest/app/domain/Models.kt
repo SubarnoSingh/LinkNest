@@ -21,7 +21,8 @@ data class Bookmark(
     val isFavorite: Boolean,
     val tags: List<String>,
     val canonicalUrl: String? = null,
-    val faviconUrl: String? = null
+    val faviconUrl: String? = null,
+    val imageUrl: String? = null
 )
 
 data class Note(

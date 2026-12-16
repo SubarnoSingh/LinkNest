@@ -1,6 +1,7 @@
 package com.linknest.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,12 +39,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.linknest.app.LinkNestApplication
+import com.linknest.app.data.metadata.PageMetadata
 import com.linknest.app.domain.Bookmark
 import com.linknest.app.domain.Note
 import com.linknest.app.domain.ResourceType
@@ -152,6 +160,53 @@ fun ResourceTypeIcon(type: ResourceType, modifier: Modifier = Modifier) {
     }
 }
 
+/** Shows a link's preview image, or [fallback] while it loads and when there is none. */
+@Composable
+fun LinkPreviewImage(imageUrl: String?, modifier: Modifier = Modifier, fallback: @Composable () -> Unit = {}) {
+    val store = (LocalContext.current.applicationContext as LinkNestApplication).previewImages
+    val image by produceState(imageUrl?.let(store::cached), imageUrl) { value = imageUrl?.let { store.load(it) } }
+    val loaded = image
+    if (loaded == null) fallback() else Image(loaded, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
+}
+
+/** Full-width preview image used in the editor and the detail view. */
+@Composable
+fun LinkPreviewBanner(imageUrl: String?) {
+    LinkPreviewImage(imageUrl, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
+}
+
+@Composable
+fun LinkPreviewCard(domain: String, state: MetadataFetchState, metadata: PageMetadata?) {
+    when (state) {
+        MetadataFetchState.IDLE -> Unit
+        MetadataFetchState.LOADING -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = Purple)
+            Spacer(Modifier.width(8.dp))
+            Text("Fetching title and preview…", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        MetadataFetchState.FAILED -> Text(
+            "No preview available. You can still save this link.",
+            color = TextSecondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+        MetadataFetchState.SUCCESS -> Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, Border)
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LinkPreviewBanner(metadata?.imageUrl)
+                metadata?.title?.let { Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                metadata?.description?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text(domain, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            }
+        }
+    }
+}
+
 @Composable
 fun BookmarkCard(
     bookmark: Bookmark,
@@ -169,7 +224,9 @@ fun BookmarkCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                ResourceTypeIcon(bookmark.resourceType)
+                LinkPreviewImage(bookmark.imageUrl, Modifier.size(width = 96.dp, height = 64.dp).clip(RoundedCornerShape(10.dp))) {
+                    ResourceTypeIcon(bookmark.resourceType)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(bookmark.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
